@@ -232,6 +232,61 @@ function resizeCanvas() {
   }
 }
 
+function resolveCircleCollision(px, py, pRadius, ox, oy, oRadius) {
+  const dx = px - ox;
+  const dy = py - oy;
+  const distSq = dx * dx + dy * dy;
+  const minDist = pRadius + oRadius;
+
+  if (distSq >= minDist * minDist) {
+    return { x: px, y: py, collided: false };
+  }
+
+  const dist = Math.sqrt(distSq);
+  if (dist === 0) {
+    return { x: px + minDist, y: py, collided: true };
+  }
+
+  const push = minDist - dist;
+  return {
+    x: px + (dx / dist) * push,
+    y: py + (dy / dist) * push,
+    collided: true
+  };
+}
+
+function resolveObstacleCollisions(x, y) {
+  let rx = x;
+  let ry = y;
+  const pRadius = player.radius * 0.85;
+
+  // Run two passes to prevent wedging between adjacent obstacles
+  for (let pass = 0; pass < 2; pass++) {
+    // Collide with tree trunks
+    for (const tree of environment.trees) {
+      const hit = resolveCircleCollision(rx, ry, pRadius, tree.x, tree.y, tree.trunkRadius + 2);
+      rx = hit.x;
+      ry = hit.y;
+    }
+
+    // Collide with rocks
+    for (const rock of environment.rocks) {
+      const rockRadius = Math.max(rock.rx, rock.ry) * 0.85;
+      const hit = resolveCircleCollision(rx, ry, pRadius, rock.x, rock.y, rockRadius);
+      rx = hit.x;
+      ry = hit.y;
+    }
+  }
+
+  // Clamp inside canvas boundaries after collision push-out
+  const padX = player.radius + 4;
+  const padY = player.radius + 4;
+  rx = Math.min(Math.max(rx, padX), state.width - padX);
+  ry = Math.min(Math.max(ry, padY), state.height - padY);
+
+  return { x: rx, y: ry };
+}
+
 function updatePlayer(dt) {
   let dx = 0;
   let dy = 0;
@@ -246,8 +301,15 @@ function updatePlayer(dt) {
     dx /= length;
     dy /= length;
 
-    player.x += dx * player.speed * dt;
-    player.y += dy * player.speed * dt;
+    const moveX = dx * player.speed * dt;
+    const moveY = dy * player.speed * dt;
+
+    // Resolve horizontal and vertical axes separately for smooth edge sliding
+    const afterX = resolveObstacleCollisions(player.x + moveX, player.y);
+    const afterY = resolveObstacleCollisions(afterX.x, afterX.y + moveY);
+
+    player.x = afterY.x;
+    player.y = afterY.y;
     player.moving = true;
     player.walkTime += dt * 10;
 
@@ -258,13 +320,10 @@ function updatePlayer(dt) {
     }
   } else {
     player.moving = false;
+    const settled = resolveObstacleCollisions(player.x, player.y);
+    player.x = settled.x;
+    player.y = settled.y;
   }
-
-  // Clamp player inside canvas boundaries
-  const padX = player.radius + 4;
-  const padY = player.radius + 4;
-  player.x = Math.min(Math.max(player.x, padX), state.width - padX);
-  player.y = Math.min(Math.max(player.y, padY), state.height - padY);
 }
 
 function update(dt) {
@@ -736,7 +795,7 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 04 — Player controls initialized.");
+  console.log("Fog Forest Phase 05 — Collision detection initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
