@@ -20,6 +20,8 @@ const continueBtn = document.getElementById("continue-btn");
 const replayBtn = document.getElementById("replay-btn");
 const menuBtn = document.getElementById("menu-btn");
 const restartHudBtn = document.getElementById("restart-hud-btn");
+const startOverlay = document.getElementById("start-overlay");
+const startBtn = document.getElementById("start-btn");
 
 const MAX_RESOURCE = 100;
 const FLARE_COST = 20;
@@ -38,7 +40,8 @@ const state = {
   timeRemaining: 120,
   resource: 60,
   flareTimer: 0,
-  hasMoved: false
+  hasMoved: false,
+  started: false
 };
 
 const keys = new Set();
@@ -53,6 +56,55 @@ const player = {
   walkTime: 0,
   initialized: false
 };
+
+// Lightweight procedural Web Audio sound effects (no external files required)
+let audioCtx = null;
+
+function playTone(freq, duration, type = "sine", volume = 0.08, slideTo = null) {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+    }
+
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
+function playLandmarkChime() {
+  playTone(523.25, 0.22, "triangle", 0.08);
+  setTimeout(() => playTone(659.25, 0.28, "triangle", 0.07), 90);
+}
+
+function playSwitchSound() {
+  playTone(320, 0.26, "sine", 0.09, 640);
+}
+
+function playFlareSound() {
+  playTone(220, 0.35, "sawtooth", 0.05, 520);
+}
+
+function playVictorySound() {
+  playTone(523.25, 0.25, "triangle", 0.08);
+  setTimeout(() => playTone(659.25, 0.25, "triangle", 0.08), 110);
+  setTimeout(() => playTone(783.99, 0.42, "triangle", 0.09), 220);
+}
 
 const environment = {
   pathPoints: [],
@@ -650,6 +702,7 @@ function activateNearbySwitch() {
     landmarkBadge.textContent = `${sw.name} activated! Fog thinned (+50 pts)`;
     landmarkBadge.classList.add("visible");
   }
+  playSwitchSound();
 }
 
 function triggerLanternFlare() {
@@ -671,6 +724,7 @@ function triggerLanternFlare() {
     landmarkBadge.textContent = `Lantern Flare active! (${Math.round(state.resource)}/${MAX_RESOURCE} fuel left)`;
     landmarkBadge.classList.add("visible");
   }
+  playFlareSound();
 }
 
 function updateFog(dt) {
@@ -728,6 +782,13 @@ function showFailureScreen(title, subtitle) {
   const subtitleEl = document.getElementById("victory-subtitle");
   if (titleEl) titleEl.textContent = title;
   if (subtitleEl) subtitleEl.textContent = subtitle;
+  if (startBtn) {
+    startBtn.addEventListener("click", () => {
+      state.started = true;
+      if (startOverlay) startOverlay.classList.add("hidden");
+      playTone(440, 0.25, "triangle", 0.07, 660);
+    });
+  }
   if (continueBtn) {
     continueBtn.textContent = "Try Again";
     continueBtn.style.display = "none";
@@ -759,6 +820,13 @@ function showVictoryScreen() {
     subtitleEl.textContent = state.level === 2
       ? "You escaped the Deep Fog Forest!"
       : "You navigated through the Fog Forest.";
+  }
+  if (startBtn) {
+    startBtn.addEventListener("click", () => {
+      state.started = true;
+      if (startOverlay) startOverlay.classList.add("hidden");
+      playTone(440, 0.25, "triangle", 0.07, 660);
+    });
   }
   if (continueBtn) {
     continueBtn.textContent = state.level === 2 ? "Play Again" : "Continue to Level 2";
@@ -860,9 +928,11 @@ function updateNavigation() {
 
     if (navigation.currentIndex < route.length - 1) {
       navigation.currentIndex += 1;
+      playLandmarkChime();
     } else {
       navigation.completed = true;
       state.score += Math.floor(state.timeRemaining) * 2;
+      playVictorySound();
       if (landmarkBadge) {
         landmarkBadge.textContent = "Exit Reached — Forest Cleared!";
         landmarkBadge.classList.add("visible");
@@ -943,12 +1013,12 @@ function formatTime(seconds) {
 }
 
 function updateHud(dt) {
-  if (!navigation.completed && state.timeRemaining > 0) {
+  if (state.started && !navigation.completed && state.timeRemaining > 0) {
     state.timeRemaining = Math.max(0, state.timeRemaining - dt);
   }
 
   // Drain resource only during Level 2
-  if (state.level >= 2 && !navigation.completed) {
+  if (state.started && state.level >= 2 && !navigation.completed) {
     state.resource = Math.max(0, state.resource - dt * 1.4);
   }
 
@@ -969,7 +1039,7 @@ function updateHud(dt) {
 function update(dt) {
   state.elapsed += dt;
 
-  if (!navigation.completed) {
+  if (state.started && !navigation.completed) {
     updatePlayer(dt);
     identifyNearestLandmark();
     checkNearbySwitch();
@@ -1668,6 +1738,40 @@ function drawSwitches() {
   }
 }
 
+function drawCompassArrow() {
+  if (navigation.completed) return;
+  const route = getActiveRoute();
+  const target = environment.landmarks.find((l) => l.id === route[navigation.currentIndex]);
+  if (!target) return;
+
+  const dx = target.x - player.x;
+  const dy = target.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 64) return;
+
+  const angle = Math.atan2(dy, dx);
+  const orbitRadius = 38;
+  const alpha =
+    state.flareTimer > 0
+      ? 0.95
+      : state.visibilityLevel === "Heavy Fog"
+        ? 0.28
+        : 0.72;
+
+  ctx.save();
+  ctx.translate(player.x + Math.cos(angle) * orbitRadius, player.y + Math.sin(angle) * orbitRadius);
+  ctx.rotate(angle);
+  ctx.fillStyle = `rgba(255, 222, 140, ${alpha})`;
+  ctx.beginPath();
+  ctx.moveTo(8, 0);
+  ctx.lineTo(-5, -5);
+  ctx.lineTo(-2.5, 0);
+  ctx.lineTo(-5, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
 
@@ -1681,6 +1785,7 @@ function render() {
   drawTrees();
   drawAtmosphere();
   drawFogOverlay();
+  drawCompassArrow();
   drawSwitches();
   drawLandmarks();
 }
@@ -1731,6 +1836,13 @@ function initGame() {
     keys.clear();
   });
 
+  if (startBtn) {
+    startBtn.addEventListener("click", () => {
+      state.started = true;
+      if (startOverlay) startOverlay.classList.add("hidden");
+      playTone(440, 0.25, "triangle", 0.07, 660);
+    });
+  }
   if (continueBtn) {
     continueBtn.addEventListener("click", startLevel2);
   }
@@ -1738,7 +1850,11 @@ function initGame() {
     replayBtn.addEventListener("click", () => resetLevel(state.level, true));
   }
   if (menuBtn) {
-    menuBtn.addEventListener("click", () => resetLevel(1, true));
+    menuBtn.addEventListener("click", () => {
+      resetLevel(1, true);
+      state.started = false;
+      if (startOverlay) startOverlay.classList.remove("hidden");
+    });
   }
   if (restartHudBtn) {
     restartHudBtn.addEventListener("click", () => resetLevel(state.level, true));
