@@ -10,6 +10,7 @@ const hudTimer = document.getElementById("hud-timer");
 const hudProgress = document.getElementById("hud-progress");
 const hudResource = document.getElementById("hud-resource");
 const hudResourceRow = document.getElementById("hud-resource-row");
+const onboardingHint = document.getElementById("onboarding-hint");
 
 const state = {
   width: 960,
@@ -22,7 +23,8 @@ const state = {
   level: 1,
   score: 0,
   timeRemaining: 120,
-  resource: 100
+  resource: 100,
+  hasMoved: false
 };
 
 const keys = new Set();
@@ -424,6 +426,11 @@ function updatePlayer(dt) {
     player.moving = true;
     player.walkTime += dt * 10;
 
+    if (!state.hasMoved) {
+      state.hasMoved = true;
+      if (onboardingHint) onboardingHint.classList.add("hidden");
+    }
+
     if (Math.abs(dx) > Math.abs(dy)) {
       player.facing = dx > 0 ? "right" : "left";
     } else {
@@ -464,9 +471,12 @@ function identifyNearestLandmark() {
 }
 
 function updateFog(dt) {
-  // Smooth cycle (~36 seconds) alternating between clear visibility and heavy fog
+  // Smooth cycle (~36 seconds) alternating between clear visibility and fog.
+  // Level 1 caps peak fog slightly lower so new players can learn comfortably.
   const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / 36) - Math.PI / 2);
-  const targetDensity = 0.08 + ((cycle + 1) * 0.5) * 0.78;
+  const maxFog = state.level === 1 ? 0.66 : 0.86;
+  const minFog = 0.08;
+  const targetDensity = minFog + ((cycle + 1) * 0.5) * (maxFog - minFog);
   state.fogDensity += (targetDensity - state.fogDensity) * Math.min(1, dt * 3);
 
   let level = "Clear";
@@ -1100,6 +1110,14 @@ function drawLandmarks() {
       ctx.strokeStyle = "#3c3022";
       ctx.lineWidth = 1.5;
       ctx.strokeRect(5, -21, 8, 10);
+
+      // Clearly label the visible exit destination
+      if (landmark.id === NAVIGATION_ROUTE[NAVIGATION_ROUTE.length - 1]) {
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(255, 226, 154, 0.92)";
+        ctx.fillText("EXIT", 0, -34);
+      }
     } else if (landmark.type === "signboard") {
       // Shadow
       ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
