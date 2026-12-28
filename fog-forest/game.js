@@ -2,6 +2,8 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const landmarkBadge = document.getElementById("landmark-badge");
 const visibilityStatus = document.getElementById("visibility-status");
+const navStatus = document.getElementById("nav-status");
+const navHint = document.getElementById("nav-hint");
 
 const state = {
   width: 960,
@@ -89,6 +91,22 @@ const LANDMARK_DEFS = [
 ];
 
 let activeLandmarkId = null;
+
+// Ordered navigation route from starting landmark -> intermediate -> exit
+const NAVIGATION_ROUTE = [
+  "trail-lantern-west",
+  "crossroads-signboard",
+  "ancient-oak",
+  "moss-monolith",
+  "east-lantern-gate"
+];
+
+const navigation = {
+  currentIndex: 0,
+  reachedIds: new Set(),
+  completed: false,
+  exitWarning: ""
+};
 
 // Simple deterministic pseudo-random generator so the forest layout is stable on resize
 function createRng(seed) {
@@ -458,12 +476,102 @@ function updateFog(dt) {
   }
 }
 
+function getCompassDirection(dx, dy) {
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  if (angle >= -22.5 && angle < 22.5) return "East";
+  if (angle >= 22.5 && angle < 67.5) return "Southeast";
+  if (angle >= 67.5 && angle < 112.5) return "South";
+  if (angle >= 112.5 && angle < 157.5) return "Southwest";
+  if (angle >= -67.5 && angle < -22.5) return "Northeast";
+  if (angle >= -112.5 && angle < -67.5) return "North";
+  if (angle >= -157.5 && angle < -112.5) return "Northwest";
+  return "West";
+}
+
+function updateNavigation() {
+  if (navigation.completed) {
+    if (navStatus) navStatus.textContent = "Forest Exit Reached! (5/5)";
+    if (navHint) navHint.textContent = "You guided your way safely through the Fog Forest.";
+    return;
+  }
+
+  const targetId = NAVIGATION_ROUTE[navigation.currentIndex];
+  const target = environment.landmarks.find((l) => l.id === targetId);
+  const exitLandmark = environment.landmarks.find(
+    (l) => l.id === NAVIGATION_ROUTE[NAVIGATION_ROUTE.length - 1]
+  );
+
+  if (!target) return;
+
+  const distToTarget = Math.hypot(player.x - target.x, player.y - target.y);
+  const reachRadius = Math.max(48, target.radius + player.radius + 26);
+
+  if (distToTarget <= reachRadius) {
+    navigation.reachedIds.add(target.id);
+    navigation.exitWarning = "";
+
+    if (navigation.currentIndex < NAVIGATION_ROUTE.length - 1) {
+      navigation.currentIndex += 1;
+    } else {
+      navigation.completed = true;
+      if (landmarkBadge) {
+        landmarkBadge.textContent = "Exit Reached — Forest Cleared!";
+        landmarkBadge.classList.add("visible");
+      }
+      return;
+    }
+  } else if (
+    exitLandmark &&
+    target.id !== exitLandmark.id &&
+    Math.hypot(player.x - exitLandmark.x, player.y - exitLandmark.y) <=
+      exitLandmark.radius + player.radius + 32
+  ) {
+    // Prevent completing the level before reaching all required landmarks
+    navigation.exitWarning = `Follow the route first: reach ${target.name}.`;
+  } else {
+    navigation.exitWarning = "";
+  }
+
+  const nextId = NAVIGATION_ROUTE[navigation.currentIndex];
+  const nextTarget = environment.landmarks.find((l) => l.id === nextId);
+  if (!nextTarget) return;
+
+  const stepNum = navigation.currentIndex + 1;
+  const total = NAVIGATION_ROUTE.length;
+  const isExit = navigation.currentIndex === total - 1;
+  const label = isExit ? "Exit" : "Objective";
+
+  if (navStatus) {
+    navStatus.textContent = `${label}: ${nextTarget.name} (${stepNum}/${total})`;
+  }
+
+  if (navHint) {
+    if (navigation.exitWarning) {
+      navHint.textContent = navigation.exitWarning;
+    } else {
+      const dx = nextTarget.x - player.x;
+      const dy = nextTarget.y - player.y;
+      const dist = Math.round(Math.hypot(dx, dy));
+      const dir = getCompassDirection(dx, dy);
+
+      if (state.visibilityLevel === "Heavy Fog" && dist > 180) {
+        navHint.textContent = "Hint obscured by heavy fog — move carefully along the trail.";
+      } else if (state.visibilityLevel === "Misty") {
+        navHint.textContent = `Hint: Head ${dir} through the mist.`;
+      } else {
+        navHint.textContent = `Hint: Head ${dir} (${dist}px away).`;
+      }
+    }
+  }
+}
+
 function update(dt) {
   state.elapsed += dt;
 
   updatePlayer(dt);
   identifyNearestLandmark();
   updateFog(dt);
+  updateNavigation();
 
   const { width, height } = state;
 
@@ -879,14 +987,36 @@ function drawPlayer() {
 function drawLandmarks() {
   const t = state.elapsed;
 
+  const nextTargetId = navigation.completed
+    ? null
+    : NAVIGATION_ROUTE[navigation.currentIndex];
+
   for (const landmark of environment.landmarks) {
     const isIdentified = landmark.id === activeLandmarkId;
+    const isNextTarget = landmark.id === nextTargetId;
+    const isReached = navigation.reachedIds.has(landmark.id);
     const pulse = 0.78 + 0.22 * Math.sin(t * 2.6 + landmark.x * 0.01);
 
     ctx.save();
     ctx.translate(landmark.x, landmark.y);
 
-    if (isIdentified) {
+    if (isNextTarget) {
+      // Objective beacon ring (dimmer in heavy fog to make navigation harder)
+      const alphaScale = state.visibilityLevel === "Heavy Fog" ? 0.35 : 0.85;
+      ctx.strokeStyle = `rgba(255, 217, 138, ${alphaScale * pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, landmark.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (isReached) {
+      ctx.strokeStyle = "rgba(125, 225, 175, 0.55)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, landmark.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isIdentified) {
       // Subtle highlight ring for the currently identified landmark
       ctx.strokeStyle = `rgba(215, 240, 210, ${0.42 * pulse})`;
       ctx.lineWidth = 2;
@@ -1122,7 +1252,7 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 07 — Dynamic fog overlay initialized.");
+  console.log("Fog Forest Phase 08 — Landmark navigation initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 

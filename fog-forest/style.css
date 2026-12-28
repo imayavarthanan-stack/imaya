@@ -53,6 +53,18 @@ body {
   color: #cfe3de;
 }
 
+#nav-status {
+  margin-top: 6px;
+  font-weight: 600;
+  color: #ffd98a;
+}
+
+#nav-hint {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: #b4ccc6;
+}
+
 #landmark-badge {
   position: absolute;
   bottom: 24px;
