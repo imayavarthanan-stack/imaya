@@ -9,6 +9,19 @@ const state = {
   animationId: null
 };
 
+const keys = new Set();
+
+const player = {
+  x: 120,
+  y: 300,
+  radius: 14,
+  speed: 210,
+  facing: "right",
+  moving: false,
+  walkTime: 0,
+  initialized: false
+};
+
 const environment = {
   pathPoints: [],
   trees: [],
@@ -208,10 +221,56 @@ function resizeCanvas() {
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   buildEnvironment();
+
+  if (!player.initialized) {
+    player.x = Math.max(player.radius + 32, width * 0.1);
+    player.y = getPathCenterY(player.x, width, height);
+    player.initialized = true;
+  } else {
+    player.x = Math.min(Math.max(player.x, player.radius), width - player.radius);
+    player.y = Math.min(Math.max(player.y, player.radius), height - player.radius);
+  }
+}
+
+function updatePlayer(dt) {
+  let dx = 0;
+  let dy = 0;
+
+  if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+  if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+
+  if (dx !== 0 || dy !== 0) {
+    const length = Math.hypot(dx, dy);
+    dx /= length;
+    dy /= length;
+
+    player.x += dx * player.speed * dt;
+    player.y += dy * player.speed * dt;
+    player.moving = true;
+    player.walkTime += dt * 10;
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      player.facing = dx > 0 ? "right" : "left";
+    } else {
+      player.facing = dy > 0 ? "down" : "up";
+    }
+  } else {
+    player.moving = false;
+  }
+
+  // Clamp player inside canvas boundaries
+  const padX = player.radius + 4;
+  const padY = player.radius + 4;
+  player.x = Math.min(Math.max(player.x, padX), state.width - padX);
+  player.y = Math.min(Math.max(player.y, padY), state.height - padY);
 }
 
 function update(dt) {
   state.elapsed += dt;
+
+  updatePlayer(dt);
 
   const { width, height } = state;
 
@@ -536,6 +595,94 @@ function drawAtmosphere() {
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawPlayer() {
+  const { x, y, facing, moving, walkTime } = player;
+  const bob = moving ? Math.sin(walkTime * 2) * 2.2 : Math.sin(state.elapsed * 2.4) * 0.8;
+  const stride = moving ? Math.sin(walkTime) * 4.5 : 0;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Soft warm lantern aura around the player
+  const lanternOffsetX = facing === "left" ? -13 : facing === "right" ? 13 : 9;
+  const lanternOffsetY = facing === "up" ? -8 : facing === "down" ? 6 : 2;
+  const glow = ctx.createRadialGradient(
+    lanternOffsetX,
+    lanternOffsetY + bob,
+    4,
+    lanternOffsetX,
+    lanternOffsetY + bob,
+    92
+  );
+  glow.addColorStop(0, "rgba(255, 214, 130, 0.28)");
+  glow.addColorStop(0.5, "rgba(240, 175, 90, 0.08)");
+  glow.addColorStop(1, "rgba(240, 175, 90, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(lanternOffsetX, lanternOffsetY + bob, 92, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+  ctx.beginPath();
+  ctx.ellipse(0, 12, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated feet/boots
+  ctx.fillStyle = "#1c1816";
+  ctx.beginPath();
+  ctx.ellipse(-4, 9 + stride * 0.4, 3.8, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(4, 9 - stride * 0.4, 3.8, 2.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloak body
+  ctx.fillStyle = "#2b4248";
+  ctx.beginPath();
+  ctx.moveTo(0, -14 + bob);
+  ctx.quadraticCurveTo(13, -4 + bob, 11, 9 + bob);
+  ctx.quadraticCurveTo(0, 12 + bob, -11, 9 + bob);
+  ctx.quadraticCurveTo(-13, -4 + bob, 0, -14 + bob);
+  ctx.fill();
+
+  // Cloak trim highlight
+  ctx.strokeStyle = "#486b72";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Hooded head
+  ctx.fillStyle = "#23363b";
+  ctx.beginPath();
+  ctx.arc(0, -10 + bob, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Directional face / eyes when not facing away
+  if (facing !== "up") {
+    const faceOffsetX = facing === "left" ? -3 : facing === "right" ? 3 : 0;
+    const faceOffsetY = facing === "down" ? -8.5 : -9.5;
+    ctx.fillStyle = "#d9c7b2";
+    ctx.beginPath();
+    ctx.ellipse(faceOffsetX, faceOffsetY + bob, 4.2, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#162022";
+    ctx.beginPath();
+    ctx.arc(faceOffsetX - 1.5, faceOffsetY + bob, 0.9, 0, Math.PI * 2);
+    ctx.arc(faceOffsetX + 1.5, faceOffsetY + bob, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Lantern in hand
+  ctx.fillStyle = "#ffd98a";
+  ctx.beginPath();
+  ctx.arc(lanternOffsetX, lanternOffsetY + bob, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#5c4a2e";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
 
@@ -545,6 +692,7 @@ function render() {
   drawDecorations();
   drawRocks();
   drawBushes();
+  drawPlayer();
   drawTrees();
   drawAtmosphere();
 }
@@ -568,7 +716,27 @@ function initGame() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
 
-  console.log("Fog Forest Phase 03 — Forest environment initialized.");
+  window.addEventListener("keydown", (event) => {
+    if (
+      event.code === "ArrowUp" ||
+      event.code === "ArrowDown" ||
+      event.code === "ArrowLeft" ||
+      event.code === "ArrowRight"
+    ) {
+      event.preventDefault();
+    }
+    keys.add(event.code);
+  });
+
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
+  });
+
+  console.log("Fog Forest Phase 04 — Player controls initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
