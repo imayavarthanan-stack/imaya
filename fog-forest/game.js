@@ -846,13 +846,27 @@ function updateNavigation() {
       const dist = Math.round(Math.hypot(dx, dy));
       const dir = getCompassDirection(dx, dy);
 
-      if (state.visibilityLevel === "Heavy Fog" && dist > 180) {
-        navHint.textContent = "Hint obscured by heavy fog — move carefully along the trail.";
-      } else if (state.visibilityLevel === "Misty") {
-        navHint.textContent = `Hint: Head ${dir} through the mist.`;
-      } else {
-        navHint.textContent = `Hint: Head ${dir} (${dist}px away).`;
-      }
+  // Track level completion / failure
+  if (state.timeRemaining <= 0 && !navigation.completed) {
+    navigation.completed = true;
+    const titleEl = document.getElementById("victory-title");
+    const subtitleEl = document.getElementById("victory-subtitle");
+    if (titleEl) titleEl.textContent = "Time's Up!";
+    if (subtitleEl) subtitleEl.textContent = "The fog swallowed the trail before you reached the exit.";
+    if (continueBtn) continueBtn.textContent = "Try Again";
+    showVictoryScreen();
+    return;
+  }
+
+  if (state.flareTimer > 0) {
+    navHint.textContent = `Flare Active! Head ${dir} (${dist}px away).`;
+  } else if (state.visibilityLevel === "Heavy Fog" && dist > 180) {
+    navHint.textContent = "Hint obscured by heavy fog — press [F] for a Flare.";
+  } else if (state.visibilityLevel === "Misty") {
+    navHint.textContent = `Hint: Head ${dir} through the mist.`;
+  } else {
+    navHint.textContent = `Hint: Head ${dir} (${dist}px away).`;
+  }
     }
   }
 }
