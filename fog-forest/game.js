@@ -107,6 +107,63 @@ const LANDMARK_DEFS = [
   }
 ];
 
+const L2_LANDMARK_DEFS = [
+  {
+    id: "l2-entry-lantern",
+    name: "Deepwood Entry Lantern",
+    type: "lantern",
+    nx: 0.14,
+    nyOffset: -1.0,
+    radius: 10,
+    identifyRadius: 105
+  },
+  {
+    id: "l2-north-signpost",
+    name: "Hollow Fork Signboard",
+    type: "signboard",
+    nx: 0.29,
+    nyOffset: 1.25,
+    radius: 12,
+    identifyRadius: 110
+  },
+  {
+    id: "l2-whispering-oak",
+    name: "Whispering Elder Oak",
+    type: "distinctive-tree",
+    nx: 0.45,
+    nyOffset: -1.35,
+    radius: 22,
+    identifyRadius: 125
+  },
+  {
+    id: "l2-rune-stone",
+    name: "Shattered Rune Stone",
+    type: "large-rock",
+    nx: 0.61,
+    nyOffset: 1.35,
+    radius: 20,
+    identifyRadius: 120
+  },
+  {
+    id: "l2-watch-oak",
+    name: "Twin Canopy Sentinel",
+    type: "distinctive-tree",
+    nx: 0.77,
+    nyOffset: -1.25,
+    radius: 22,
+    identifyRadius: 125
+  },
+  {
+    id: "l2-sanctuary-gate",
+    name: "Sanctuary Exit Lantern",
+    type: "lantern",
+    nx: 0.91,
+    nyOffset: 0.95,
+    radius: 10,
+    identifyRadius: 110
+  }
+];
+
 let activeLandmarkId = null;
 
 // Ordered navigation route from starting landmark -> intermediate -> exit
@@ -117,6 +174,23 @@ const NAVIGATION_ROUTE = [
   "moss-monolith",
   "east-lantern-gate"
 ];
+
+const L2_NAVIGATION_ROUTE = [
+  "l2-entry-lantern",
+  "l2-north-signpost",
+  "l2-whispering-oak",
+  "l2-rune-stone",
+  "l2-watch-oak",
+  "l2-sanctuary-gate"
+];
+
+function getActiveLandmarkDefs() {
+  return state.level === 2 ? L2_LANDMARK_DEFS : LANDMARK_DEFS;
+}
+
+function getActiveRoute() {
+  return state.level === 2 ? L2_NAVIGATION_ROUTE : NAVIGATION_ROUTE;
+}
 
 const navigation = {
   currentIndex: 0,
@@ -136,6 +210,14 @@ function createRng(seed) {
 
 function getPathCenterY(x, width, height) {
   const t = x / Math.max(width, 1);
+  if (state.level === 2) {
+    // Deeper, tighter S-curve trail for Level 2
+    return (
+      height * 0.52 +
+      Math.sin(t * Math.PI * 3.1 + 0.4) * (height * 0.16) +
+      Math.cos(t * Math.PI * 5.2) * (height * 0.03)
+    );
+  }
   return (
     height * 0.56 +
     Math.sin(t * Math.PI * 2.1 - 0.6) * (height * 0.11) +
@@ -144,7 +226,8 @@ function getPathCenterY(x, width, height) {
 }
 
 function getPathHalfWidth(height) {
-  return Math.max(46, Math.min(82, height * 0.11));
+  const base = Math.max(46, Math.min(82, height * 0.11));
+  return state.level === 2 ? base * 0.88 : base;
 }
 
 function isNearPath(x, y, width, height, padding = 0) {
@@ -154,7 +237,8 @@ function isNearPath(x, y, width, height, padding = 0) {
 
 function buildEnvironment() {
   const { width, height } = state;
-  const rng = createRng(40921);
+  const isLevel2 = state.level === 2;
+  const rng = createRng(isLevel2 ? 88217 : 40921);
 
   environment.pathPoints = [];
   environment.trees = [];
@@ -168,7 +252,7 @@ function buildEnvironment() {
 
   // 0. Distinctive landmarks at unique, persistent positions relative to the path
   const halfW = getPathHalfWidth(height);
-  for (const def of LANDMARK_DEFS) {
+  for (const def of getActiveLandmarkDefs()) {
     const x = width * def.nx;
     const pathY = getPathCenterY(x, width, height);
     const y = Math.min(Math.max(pathY + def.nyOffset * (halfW + 34), 48), height - 48);
@@ -184,20 +268,22 @@ function buildEnvironment() {
     });
   }
 
-  // 1. Winding walking path waypoints across the forest
-  const segments = 48;
+  // 1. Winding walking path across the forest
+  const segments = 56;
   for (let i = 0; i <= segments; i++) {
     const x = (i / segments) * width;
     const y = getPathCenterY(x, width, height);
     environment.pathPoints.push({ x, y });
   }
 
-  // 2. Dark forest trees (kept clear of the navigable path)
-  const treeCount = Math.floor((width * height) / 14500);
+  // 2. Dark forest trees (denser and closer to the path in Level 2)
+  const treeDivisor = isLevel2 ? 10500 : 14500;
+  const treeClearance = isLevel2 ? 32 : 44;
+  const treeCount = Math.floor((width * height) / treeDivisor);
   for (let i = 0; i < treeCount; i++) {
     const x = rng() * width;
     const y = rng() * height;
-    if (isNearPath(x, y, width, height, 44)) continue;
+    if (isNearPath(x, y, width, height, treeClearance)) continue;
 
     environment.trees.push({
       x,
@@ -211,7 +297,7 @@ function buildEnvironment() {
   environment.trees.sort((a, b) => a.y - b.y);
 
   // 3. Bushes flanking the path and nestled near trees
-  const bushCount = Math.floor((width * height) / 19000);
+  const bushCount = Math.floor((width * height) / (isLevel2 ? 14500 : 19000));
   for (let i = 0; i < bushCount; i++) {
     const x = rng() * width;
     const y = rng() * height;
@@ -226,12 +312,12 @@ function buildEnvironment() {
     });
   }
 
-  // 4. Rocks (mostly off-path, with a few small pebbles near the edge)
-  const rockCount = Math.floor((width * height) / 36000);
+  // 4. Rocks (additional obstacles in Level 2)
+  const rockCount = Math.floor((width * height) / (isLevel2 ? 22000 : 36000));
   for (let i = 0; i < rockCount; i++) {
     const x = rng() * width;
     const y = rng() * height;
-    if (isNearPath(x, y, width, height, 10)) continue;
+    if (isNearPath(x, y, width, height, isLevel2 ? 6 : 10)) continue;
 
     environment.rocks.push({
       x,
@@ -260,7 +346,7 @@ function buildEnvironment() {
   }
 
   // 6. Environmental decorations: fallen logs and glowing mushrooms
-  const logCount = 5;
+  const logCount = isLevel2 ? 8 : 5;
   for (let i = 0; i < logCount; i++) {
     const x = width * (0.1 + rng() * 0.8);
     const y = rng() * height;
@@ -276,7 +362,7 @@ function buildEnvironment() {
     });
   }
 
-  const mushroomClusters = 10;
+  const mushroomClusters = isLevel2 ? 15 : 10;
   for (let i = 0; i < mushroomClusters; i++) {
     const x = rng() * width;
     const y = rng() * height;
@@ -476,11 +562,11 @@ function identifyNearestLandmark() {
 }
 
 function updateFog(dt) {
-  // Smooth cycle (~36 seconds) alternating between clear visibility and fog.
-  // Level 1 caps peak fog slightly lower so new players can learn comfortably.
-  const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / 36) - Math.PI / 2);
-  const maxFog = state.level === 1 ? 0.66 : 0.86;
-  const minFog = 0.08;
+  // Level 1 uses a gentler, slower fog cycle; Level 2 is faster and denser.
+  const period = state.level === 2 ? 26 : 36;
+  const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / period) - Math.PI / 2);
+  const maxFog = state.level === 2 ? 0.86 : 0.66;
+  const minFog = state.level === 2 ? 0.24 : 0.08;
   const targetDensity = minFog + ((cycle + 1) * 0.5) * (maxFog - minFog);
   state.fogDensity += (targetDensity - state.fogDensity) * Math.min(1, dt * 3);
 
@@ -514,8 +600,16 @@ function getCompassDirection(dx, dy) {
 }
 
 function showVictoryScreen() {
+  const route = getActiveRoute();
+  const titleEl = document.getElementById("victory-title");
+  if (titleEl) {
+    titleEl.textContent = state.level === 2 ? "Forest Cleared!" : "Level 1 Complete!";
+  }
+  if (continueBtn) {
+    continueBtn.textContent = state.level === 2 ? "Play Again" : "Continue to Level 2";
+  }
   if (victoryLandmarks) {
-    victoryLandmarks.textContent = `${navigation.reachedIds.size}/${NAVIGATION_ROUTE.length}`;
+    victoryLandmarks.textContent = `${navigation.reachedIds.size}/${route.length}`;
   }
   if (victoryTime) {
     victoryTime.textContent = formatTime(state.timeRemaining);
@@ -529,10 +623,15 @@ function showVictoryScreen() {
 }
 
 function startLevel2() {
+  if (state.level === 2) {
+    window.location.reload();
+    return;
+  }
+
   state.level = 2;
   state.timeRemaining = 110;
   state.resource = 100;
-  state.fogDensity = 0.25;
+  state.fogDensity = 0.28;
   state.visibilityLevel = "Clear";
 
   navigation.currentIndex = 0;
@@ -541,8 +640,10 @@ function startLevel2() {
   navigation.exitWarning = "";
   activeLandmarkId = null;
 
+  buildEnvironment();
+
   keys.clear();
-  player.x = Math.max(player.radius + 32, state.width * 0.1);
+  player.x = Math.max(player.radius + 32, state.width * 0.08);
   player.y = getPathCenterY(player.x, state.width, state.height);
   player.facing = "right";
 
@@ -552,20 +653,22 @@ function startLevel2() {
   const levelSubtitle = document.querySelector("#hud p");
   if (levelSubtitle) levelSubtitle.textContent = "Level 2 — Deep Fog";
 
-  console.log("Level 2 started.");
+  console.log("Level 2 map and deep fog initialized.");
 }
 
 function updateNavigation() {
+  const route = getActiveRoute();
+
   if (navigation.completed) {
-    if (navStatus) navStatus.textContent = `Level ${state.level} Complete! (${NAVIGATION_ROUTE.length}/${NAVIGATION_ROUTE.length})`;
+    if (navStatus) navStatus.textContent = `Level ${state.level} Complete! (${route.length}/${route.length})`;
     if (navHint) navHint.textContent = "You guided your way safely through the Fog Forest.";
     return;
   }
 
-  const targetId = NAVIGATION_ROUTE[navigation.currentIndex];
+  const targetId = route[navigation.currentIndex];
   const target = environment.landmarks.find((l) => l.id === targetId);
   const exitLandmark = environment.landmarks.find(
-    (l) => l.id === NAVIGATION_ROUTE[NAVIGATION_ROUTE.length - 1]
+    (l) => l.id === route[route.length - 1]
   );
 
   if (!target) return;
@@ -578,7 +681,7 @@ function updateNavigation() {
     navigation.exitWarning = "";
     state.score += 100;
 
-    if (navigation.currentIndex < NAVIGATION_ROUTE.length - 1) {
+    if (navigation.currentIndex < route.length - 1) {
       navigation.currentIndex += 1;
     } else {
       navigation.completed = true;
@@ -602,12 +705,12 @@ function updateNavigation() {
     navigation.exitWarning = "";
   }
 
-  const nextId = NAVIGATION_ROUTE[navigation.currentIndex];
+  const nextId = route[navigation.currentIndex];
   const nextTarget = environment.landmarks.find((l) => l.id === nextId);
   if (!nextTarget) return;
 
   const stepNum = navigation.currentIndex + 1;
-  const total = NAVIGATION_ROUTE.length;
+  const total = route.length;
   const isExit = navigation.currentIndex === total - 1;
   const label = isExit ? "Exit" : "Objective";
 
@@ -656,7 +759,7 @@ function updateHud(dt) {
   if (hudScore) hudScore.textContent = String(state.score);
   if (hudTimer) hudTimer.textContent = formatTime(state.timeRemaining);
   if (hudProgress) {
-    hudProgress.textContent = `${navigation.reachedIds.size}/${NAVIGATION_ROUTE.length}`;
+    hudProgress.textContent = `${navigation.reachedIds.size}/${getActiveRoute().length}`;
   }
   if (hudResource) {
     hudResource.textContent = `${Math.round(state.resource)}%`;
@@ -1091,9 +1194,10 @@ function drawPlayer() {
 function drawLandmarks() {
   const t = state.elapsed;
 
+  const route = getActiveRoute();
   const nextTargetId = navigation.completed
     ? null
-    : NAVIGATION_ROUTE[navigation.currentIndex];
+    : route[navigation.currentIndex];
 
   for (const landmark of environment.landmarks) {
     const isIdentified = landmark.id === activeLandmarkId;
@@ -1162,7 +1266,7 @@ function drawLandmarks() {
       ctx.strokeRect(5, -21, 8, 10);
 
       // Clearly label the visible exit destination
-      if (landmark.id === NAVIGATION_ROUTE[NAVIGATION_ROUTE.length - 1]) {
+      if (landmark.id === route[route.length - 1]) {
         ctx.font = "bold 11px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(255, 226, 154, 0.92)";
