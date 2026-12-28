@@ -47,6 +47,12 @@ body {
   color: #9cb3b0;
 }
 
+#visibility-status {
+  margin-top: 4px;
+  font-weight: 600;
+  color: #cfe3de;
+}
+
 #landmark-badge {
   position: absolute;
   bottom: 24px;

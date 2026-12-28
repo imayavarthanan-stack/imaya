@@ -1,13 +1,16 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const landmarkBadge = document.getElementById("landmark-badge");
+const visibilityStatus = document.getElementById("visibility-status");
 
 const state = {
   width: 960,
   height: 540,
   lastTime: 0,
   elapsed: 0,
-  animationId: null
+  animationId: null,
+  fogDensity: 0.12,
+  visibilityLevel: "Clear"
 };
 
 const keys = new Set();
@@ -432,11 +435,35 @@ function identifyNearestLandmark() {
   }
 }
 
+function updateFog(dt) {
+  // Smooth cycle (~36 seconds) alternating between clear visibility and heavy fog
+  const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / 36) - Math.PI / 2);
+  const targetDensity = 0.08 + ((cycle + 1) * 0.5) * 0.78;
+  state.fogDensity += (targetDensity - state.fogDensity) * Math.min(1, dt * 3);
+
+  let level = "Clear";
+  if (state.fogDensity >= 0.62) {
+    level = "Heavy Fog";
+  } else if (state.fogDensity >= 0.34) {
+    level = "Misty";
+  }
+
+  if (level !== state.visibilityLevel) {
+    state.visibilityLevel = level;
+  }
+
+  if (visibilityStatus) {
+    const pct = Math.round(state.fogDensity * 100);
+    visibilityStatus.textContent = `Visibility: ${state.visibilityLevel} (${pct}% fog)`;
+  }
+}
+
 function update(dt) {
   state.elapsed += dt;
 
   updatePlayer(dt);
   identifyNearestLandmark();
+  updateFog(dt);
 
   const { width, height } = state;
 
@@ -1015,6 +1042,31 @@ function drawLandmarks() {
   }
 }
 
+function drawFogOverlay() {
+  const { width, height, fogDensity } = state;
+
+  // Inner clear sight radius shrinks as fog thickens
+  const clearRadius = Math.max(75, 290 - fogDensity * 195);
+  const outerRadius = Math.max(clearRadius + 110, 560 - fogDensity * 260);
+
+  const fogOverlay = ctx.createRadialGradient(
+    player.x,
+    player.y,
+    clearRadius,
+    player.x,
+    player.y,
+    outerRadius
+  );
+
+  // Nearby surroundings stay easier to see than distant surroundings
+  fogOverlay.addColorStop(0, `rgba(170, 192, 188, ${fogDensity * 0.08})`);
+  fogOverlay.addColorStop(0.55, `rgba(130, 154, 150, ${fogDensity * 0.52})`);
+  fogOverlay.addColorStop(1, `rgba(74, 94, 92, ${Math.min(0.88, fogDensity * 0.96)})`);
+
+  ctx.fillStyle = fogOverlay;
+  ctx.fillRect(0, 0, width, height);
+}
+
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
 
@@ -1027,6 +1079,7 @@ function render() {
   drawPlayer();
   drawTrees();
   drawAtmosphere();
+  drawFogOverlay();
   drawLandmarks();
 }
 
@@ -1069,7 +1122,7 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 06 — Landmarks initialized.");
+  console.log("Fog Forest Phase 07 — Dynamic fog overlay initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
