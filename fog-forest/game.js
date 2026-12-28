@@ -53,9 +53,13 @@ const environment = {
   grass: [],
   decorations: [],
   landmarks: [],
+  switches: [],
   fireflies: [],
   fogBands: []
 };
+
+let nearbySwitchId = null;
+let fogReliefBonus = 0;
 
 // Persistent landmark definitions stored by normalized position (0..1)
 // so they remain consistent across resizes and fog changes.
@@ -247,8 +251,11 @@ function buildEnvironment() {
   environment.grass = [];
   environment.decorations = [];
   environment.landmarks = [];
+  environment.switches = [];
   environment.fireflies = [];
   environment.fogBands = [];
+  nearbySwitchId = null;
+  fogReliefBonus = 0;
 
   // 0. Distinctive landmarks at unique, persistent positions relative to the path
   const halfW = getPathHalfWidth(height);
@@ -265,6 +272,35 @@ function buildEnvironment() {
       y,
       radius: def.radius,
       identifyRadius: def.identifyRadius
+    });
+  }
+
+  // Interactive fog-clearing switches placed near the trail
+  const switchPositions = isLevel2
+    ? [
+        { id: "sw-l2-1", name: "West Brazier Switch", nx: 0.22, offset: -0.7 },
+        { id: "sw-l2-2", name: "Midwood Relay Switch", nx: 0.53, offset: 0.72 },
+        { id: "sw-l2-3", name: "East Beacon Switch", nx: 0.84, offset: -0.7 }
+      ]
+    : [
+        { id: "sw-l1-1", name: "Trail Brazier Switch", nx: 0.34, offset: 0.72 },
+        { id: "sw-l1-2", name: "Ridge Beacon Switch", nx: 0.69, offset: -0.72 }
+      ];
+
+  for (const sw of switchPositions) {
+    const x = width * sw.nx;
+    const y = Math.min(
+      Math.max(getPathCenterY(x, width, height) + sw.offset * (halfW + 18), 44),
+      height - 44
+    );
+    environment.switches.push({
+      id: sw.id,
+      name: sw.name,
+      x,
+      y,
+      radius: 10,
+      interactRadius: 68,
+      activated: false
     });
   }
 
@@ -561,12 +597,59 @@ function identifyNearestLandmark() {
   }
 }
 
+function checkNearbySwitch() {
+  let closest = null;
+  let closestDist = Infinity;
+
+  for (const sw of environment.switches) {
+    if (sw.activated) continue;
+    const dist = Math.hypot(player.x - sw.x, player.y - sw.y);
+    if (dist <= sw.interactRadius && dist < closestDist) {
+      closest = sw;
+      closestDist = dist;
+    }
+  }
+
+  nearbySwitchId = closest ? closest.id : null;
+  if (landmarkBadge && !navigation.completed) {
+    if (closest) {
+      landmarkBadge.textContent = `Press E to activate ${closest.name}`;
+      landmarkBadge.classList.add("visible");
+    } else if (!activeLandmarkId) {
+      landmarkBadge.classList.remove("visible");
+    }
+  }
+}
+
+function activateNearbySwitch() {
+  if (navigation.completed || !nearbySwitchId) return;
+  const sw = environment.switches.find((item) => item.id === nearbySwitchId);
+  if (!sw || sw.activated) return;
+
+  sw.activated = true;
+  nearbySwitchId = null;
+
+  // Environmental effect: thin the fog and reward the player
+  fogReliefBonus = Math.min(0.32, fogReliefBonus + 0.12);
+  state.fogDensity = Math.max(0.06, state.fogDensity - 0.2);
+  state.score += 50;
+  if (state.level >= 2) {
+    state.resource = Math.min(100, state.resource + 15);
+  }
+
+  if (landmarkBadge) {
+    landmarkBadge.textContent = `${sw.name} activated! Fog thinned (+50 pts)`;
+    landmarkBadge.classList.add("visible");
+  }
+  console.log(`Switch activated: ${sw.name}`);
+}
+
 function updateFog(dt) {
   // Level 1 uses a gentler, slower fog cycle; Level 2 is faster and denser.
   const period = state.level === 2 ? 26 : 36;
   const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / period) - Math.PI / 2);
-  const maxFog = state.level === 2 ? 0.86 : 0.66;
-  const minFog = state.level === 2 ? 0.24 : 0.08;
+  const maxFog = Math.max(0.28, (state.level === 2 ? 0.86 : 0.66) - fogReliefBonus);
+  const minFog = Math.max(0.05, (state.level === 2 ? 0.24 : 0.08) - fogReliefBonus * 0.5);
   const targetDensity = minFog + ((cycle + 1) * 0.5) * (maxFog - minFog);
   state.fogDensity += (targetDensity - state.fogDensity) * Math.min(1, dt * 3);
 
@@ -775,6 +858,7 @@ function update(dt) {
   if (!navigation.completed) {
     updatePlayer(dt);
     identifyNearestLandmark();
+    checkNearbySwitch();
     updateFog(dt);
   }
   updateNavigation();
@@ -1413,6 +1497,62 @@ function drawFogOverlay() {
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawSwitches() {
+  const t = state.elapsed;
+  for (const sw of environment.switches) {
+    const isNear = sw.id === nearbySwitchId && !sw.activated;
+    const pulse = 0.75 + 0.25 * Math.sin(t * 3 + sw.x * 0.02);
+
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+
+    if (sw.activated) {
+      // Activated emerald beacon glow
+      const glow = ctx.createRadialGradient(0, -8, 3, 0, -8, 68);
+      glow.addColorStop(0, `rgba(110, 235, 175, ${0.4 * pulse})`);
+      glow.addColorStop(1, "rgba(110, 235, 175, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -8, 68, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isNear) {
+      ctx.strokeStyle = `rgba(255, 220, 140, ${0.75 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Pedestal shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone pedestal base
+    ctx.fillStyle = "#485250";
+    ctx.fillRect(-8, -6, 16, 14);
+    ctx.strokeStyle = "#262c2b";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-8, -6, 16, 14);
+
+    // Switch orb / lever crystal
+    ctx.fillStyle = sw.activated ? "#7ef5bc" : "#c98b52";
+    ctx.beginPath();
+    ctx.arc(0, -10, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isNear) {
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffe6a6";
+      ctx.fillText("[E]", 0, -22);
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
 
@@ -1426,6 +1566,7 @@ function render() {
   drawTrees();
   drawAtmosphere();
   drawFogOverlay();
+  drawSwitches();
   drawLandmarks();
 }
 
@@ -1456,6 +1597,9 @@ function initGame() {
       event.code === "ArrowRight"
     ) {
       event.preventDefault();
+    }
+    if (event.code === "KeyE" && !event.repeat) {
+      activateNearbySwitch();
     }
     keys.add(event.code);
   });
