@@ -1,5 +1,6 @@
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
+const landmarkBadge = document.getElementById("landmark-badge");
 
 const state = {
   width: 960,
@@ -29,9 +30,62 @@ const environment = {
   rocks: [],
   grass: [],
   decorations: [],
+  landmarks: [],
   fireflies: [],
   fogBands: []
 };
+
+// Persistent landmark definitions stored by normalized position (0..1)
+// so they remain consistent across resizes and fog changes.
+const LANDMARK_DEFS = [
+  {
+    id: "trail-lantern-west",
+    name: "West Trail Lantern",
+    type: "lantern",
+    nx: 0.22,
+    nyOffset: -1,
+    radius: 10,
+    identifyRadius: 110
+  },
+  {
+    id: "crossroads-signboard",
+    name: "Old Crossroads Signboard",
+    type: "signboard",
+    nx: 0.42,
+    nyOffset: -1.15,
+    radius: 12,
+    identifyRadius: 115
+  },
+  {
+    id: "ancient-oak",
+    name: "Ancient Hollow Oak",
+    type: "distinctive-tree",
+    nx: 0.6,
+    nyOffset: 1.45,
+    radius: 22,
+    identifyRadius: 135
+  },
+  {
+    id: "moss-monolith",
+    name: "Standing Moss Monolith",
+    type: "large-rock",
+    nx: 0.76,
+    nyOffset: -1.3,
+    radius: 20,
+    identifyRadius: 125
+  },
+  {
+    id: "east-lantern-gate",
+    name: "East Watch Lantern",
+    type: "lantern",
+    nx: 0.89,
+    nyOffset: 1.05,
+    radius: 10,
+    identifyRadius: 110
+  }
+];
+
+let activeLandmarkId = null;
 
 // Simple deterministic pseudo-random generator so the forest layout is stable on resize
 function createRng(seed) {
@@ -70,8 +124,27 @@ function buildEnvironment() {
   environment.rocks = [];
   environment.grass = [];
   environment.decorations = [];
+  environment.landmarks = [];
   environment.fireflies = [];
   environment.fogBands = [];
+
+  // 0. Distinctive landmarks at unique, persistent positions relative to the path
+  const halfW = getPathHalfWidth(height);
+  for (const def of LANDMARK_DEFS) {
+    const x = width * def.nx;
+    const pathY = getPathCenterY(x, width, height);
+    const y = Math.min(Math.max(pathY + def.nyOffset * (halfW + 34), 48), height - 48);
+
+    environment.landmarks.push({
+      id: def.id,
+      name: def.name,
+      type: def.type,
+      x,
+      y,
+      radius: def.radius,
+      identifyRadius: def.identifyRadius
+    });
+  }
 
   // 1. Winding walking path waypoints across the forest
   const segments = 48;
@@ -276,6 +349,13 @@ function resolveObstacleCollisions(x, y) {
       rx = hit.x;
       ry = hit.y;
     }
+
+    // Collide with solid landmarks
+    for (const landmark of environment.landmarks) {
+      const hit = resolveCircleCollision(rx, ry, pRadius, landmark.x, landmark.y, landmark.radius);
+      rx = hit.x;
+      ry = hit.y;
+    }
   }
 
   // Clamp inside canvas boundaries after collision push-out
@@ -326,10 +406,37 @@ function updatePlayer(dt) {
   }
 }
 
+function identifyNearestLandmark() {
+  let nearest = null;
+  let nearestDist = Infinity;
+
+  for (const landmark of environment.landmarks) {
+    const dist = Math.hypot(player.x - landmark.x, player.y - landmark.y);
+    if (dist <= landmark.identifyRadius && dist < nearestDist) {
+      nearest = landmark;
+      nearestDist = dist;
+    }
+  }
+
+  const nextId = nearest ? nearest.id : null;
+  if (nextId !== activeLandmarkId) {
+    activeLandmarkId = nextId;
+    if (landmarkBadge) {
+      if (nearest) {
+        landmarkBadge.textContent = `Landmark: ${nearest.name}`;
+        landmarkBadge.classList.add("visible");
+      } else {
+        landmarkBadge.classList.remove("visible");
+      }
+    }
+  }
+}
+
 function update(dt) {
   state.elapsed += dt;
 
   updatePlayer(dt);
+  identifyNearestLandmark();
 
   const { width, height } = state;
 
@@ -742,6 +849,172 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawLandmarks() {
+  const t = state.elapsed;
+
+  for (const landmark of environment.landmarks) {
+    const isIdentified = landmark.id === activeLandmarkId;
+    const pulse = 0.78 + 0.22 * Math.sin(t * 2.6 + landmark.x * 0.01);
+
+    ctx.save();
+    ctx.translate(landmark.x, landmark.y);
+
+    if (isIdentified) {
+      // Subtle highlight ring for the currently identified landmark
+      ctx.strokeStyle = `rgba(215, 240, 210, ${0.42 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, landmark.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (landmark.type === "lantern") {
+      // Warm beacon glow that cuts clearly through the fog
+      const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 105);
+      glow.addColorStop(0, `rgba(255, 212, 118, ${0.42 * pulse})`);
+      glow.addColorStop(0.5, `rgba(255, 180, 80, ${0.14 * pulse})`);
+      glow.addColorStop(1, "rgba(255, 180, 80, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -18, 105, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base shadow & iron post
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 10, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#2b2f31";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, -24);
+      ctx.lineTo(9, -24);
+      ctx.stroke();
+
+      // Hanging lantern glass
+      ctx.fillStyle = "#ffe29a";
+      ctx.fillRect(5, -21, 8, 10);
+      ctx.strokeStyle = "#3c3022";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(5, -21, 8, 10);
+    } else if (landmark.type === "signboard") {
+      // Shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wooden post
+      ctx.fillStyle = "#4c3624";
+      ctx.fillRect(-3, -24, 6, 32);
+
+      // Angled wooden direction boards
+      ctx.fillStyle = "#7a5838";
+      ctx.beginPath();
+      ctx.moveTo(-20, -22);
+      ctx.lineTo(14, -22);
+      ctx.lineTo(22, -17);
+      ctx.lineTo(14, -12);
+      ctx.lineTo(-20, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#2f2014";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#6a4b30";
+      ctx.beginPath();
+      ctx.moveTo(16, -9);
+      ctx.lineTo(-14, -9);
+      ctx.lineTo(-22, -4);
+      ctx.lineTo(-14, 1);
+      ctx.lineTo(16, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (landmark.type === "distinctive-tree") {
+      // Pale silver-cyan aura for high contrast through fog
+      const aura = ctx.createRadialGradient(0, -10, 12, 0, -10, 74);
+      aura.addColorStop(0, `rgba(140, 225, 200, ${0.18 * pulse})`);
+      aura.addColorStop(1, "rgba(140, 225, 200, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -10, 74, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wide ancient shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+      ctx.beginPath();
+      ctx.ellipse(6, 12, 46, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thick gnarled trunk
+      ctx.fillStyle = "#3a2e25";
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing hollow rune ring
+      ctx.strokeStyle = `rgba(140, 235, 205, ${0.55 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Distinctive pale-emerald canopy
+      ctx.fillStyle = "#1f4238";
+      ctx.beginPath();
+      ctx.arc(0, -14, 42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#2b594b";
+      ctx.beginPath();
+      ctx.arc(-8, -20, 28, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (landmark.type === "large-rock") {
+      // Standing monolith shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(5, 10, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tall stone slab
+      ctx.fillStyle = "#6d7876";
+      ctx.beginPath();
+      ctx.moveTo(-20, 8);
+      ctx.lineTo(-16, -24);
+      ctx.lineTo(0, -34);
+      ctx.lineTo(17, -22);
+      ctx.lineTo(20, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Highlight edge
+      ctx.fillStyle = "rgba(210, 230, 224, 0.22)";
+      ctx.beginPath();
+      ctx.moveTo(-14, -22);
+      ctx.lineTo(0, -32);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(-16, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Faint carved rune
+      ctx.strokeStyle = `rgba(170, 235, 215, ${0.55 * pulse})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.lineTo(0, -2);
+      ctx.moveTo(-6, -14);
+      ctx.lineTo(6, -14);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, state.width, state.height);
 
@@ -754,6 +1027,7 @@ function render() {
   drawPlayer();
   drawTrees();
   drawAtmosphere();
+  drawLandmarks();
 }
 
 function gameLoop(timestamp) {
@@ -795,7 +1069,7 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 05 — Collision detection initialized.");
+  console.log("Fog Forest Phase 06 — Landmarks initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
