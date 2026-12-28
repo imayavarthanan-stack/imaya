@@ -717,6 +717,30 @@ function getCompassDirection(dx, dy) {
   return "West";
 }
 
+function showFailureScreen(title, subtitle) {
+  navigation.completed = true;
+  keys.clear();
+
+  const titleEl = document.getElementById("victory-title");
+  const subtitleEl = document.getElementById("victory-subtitle");
+  if (titleEl) titleEl.textContent = title;
+  if (subtitleEl) subtitleEl.textContent = subtitle;
+  if (continueBtn) continueBtn.textContent = "Try Again";
+
+  if (victoryLandmarks) {
+    victoryLandmarks.textContent = `${navigation.reachedIds.size}/${getActiveRoute().length}`;
+  }
+  if (victoryTime) {
+    victoryTime.textContent = formatTime(state.timeRemaining);
+  }
+  if (victoryScore) {
+    victoryScore.textContent = String(state.score);
+  }
+  if (victoryOverlay) {
+    victoryOverlay.classList.remove("hidden");
+  }
+}
+
 function showVictoryScreen() {
   const route = getActiveRoute();
   const titleEl = document.getElementById("victory-title");
@@ -846,16 +870,22 @@ function updateNavigation() {
       const dist = Math.round(Math.hypot(dx, dy));
       const dir = getCompassDirection(dx, dy);
 
-  // Track level completion / failure
-  if (state.timeRemaining <= 0 && !navigation.completed) {
-    navigation.completed = true;
-    const titleEl = document.getElementById("victory-title");
-    const subtitleEl = document.getElementById("victory-subtitle");
-    if (titleEl) titleEl.textContent = "Time's Up!";
-    if (subtitleEl) subtitleEl.textContent = "The fog swallowed the trail before you reached the exit.";
-    if (continueBtn) continueBtn.textContent = "Try Again";
-    showVictoryScreen();
-    return;
+  // Check failure conditions: timer expired or Level 2 fuel depleted
+  if (!navigation.completed) {
+    if (state.timeRemaining <= 0) {
+      showFailureScreen(
+        "Time's Up!",
+        "The fog swallowed the trail before you reached the exit."
+      );
+      return;
+    }
+    if (state.level === 2 && state.resource <= 0 && state.flareTimer <= 0) {
+      showFailureScreen(
+        "Lantern Extinguished!",
+        "You ran out of lantern fuel in the deep fog."
+      );
+      return;
+    }
   }
 
   if (state.flareTimer > 0) {
