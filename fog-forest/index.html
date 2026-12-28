@@ -11,10 +11,17 @@
     <canvas id="game-canvas" width="960" height="540" aria-label="Fog Forest game canvas"></canvas>
     <div id="hud">
       <h1>Fog Forest</h1>
-      <p>Phase 08 — Landmark Navigation</p>
+      <p>Phase 09 — Game HUD</p>
       <p id="visibility-status">Visibility: Clear</p>
       <p id="nav-status">Objective: Reach West Trail Lantern (1/5)</p>
       <p id="nav-hint"></p>
+    </div>
+    <div id="stats-hud" aria-label="Game stats">
+      <div class="stat-item"><span class="stat-label">Level</span><span id="hud-level">1</span></div>
+      <div class="stat-item"><span class="stat-label">Score</span><span id="hud-score">0</span></div>
+      <div class="stat-item"><span class="stat-label">Time</span><span id="hud-timer">02:00</span></div>
+      <div class="stat-item"><span class="stat-label">Progress</span><span id="hud-progress">0/5</span></div>
+      <div class="stat-item" id="hud-resource-row"><span class="stat-label">Fuel (Lv.2)</span><span id="hud-resource">100%</span></div>
     </div>
     <div id="landmark-badge" aria-live="polite"></div>
   </main>

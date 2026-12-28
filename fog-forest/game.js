@@ -4,6 +4,12 @@ const landmarkBadge = document.getElementById("landmark-badge");
 const visibilityStatus = document.getElementById("visibility-status");
 const navStatus = document.getElementById("nav-status");
 const navHint = document.getElementById("nav-hint");
+const hudLevel = document.getElementById("hud-level");
+const hudScore = document.getElementById("hud-score");
+const hudTimer = document.getElementById("hud-timer");
+const hudProgress = document.getElementById("hud-progress");
+const hudResource = document.getElementById("hud-resource");
+const hudResourceRow = document.getElementById("hud-resource-row");
 
 const state = {
   width: 960,
@@ -12,7 +18,11 @@ const state = {
   elapsed: 0,
   animationId: null,
   fogDensity: 0.12,
-  visibilityLevel: "Clear"
+  visibilityLevel: "Clear",
+  level: 1,
+  score: 0,
+  timeRemaining: 120,
+  resource: 100
 };
 
 const keys = new Set();
@@ -509,11 +519,13 @@ function updateNavigation() {
   if (distToTarget <= reachRadius) {
     navigation.reachedIds.add(target.id);
     navigation.exitWarning = "";
+    state.score += 100;
 
     if (navigation.currentIndex < NAVIGATION_ROUTE.length - 1) {
       navigation.currentIndex += 1;
     } else {
       navigation.completed = true;
+      state.score += Math.floor(state.timeRemaining) * 2;
       if (landmarkBadge) {
         landmarkBadge.textContent = "Exit Reached — Forest Cleared!";
         landmarkBadge.classList.add("visible");
@@ -565,6 +577,37 @@ function updateNavigation() {
   }
 }
 
+function formatTime(seconds) {
+  const clamped = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function updateHud(dt) {
+  if (!navigation.completed && state.timeRemaining > 0) {
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+  }
+
+  // Drain resource only during Level 2
+  if (state.level >= 2 && !navigation.completed) {
+    state.resource = Math.max(0, state.resource - dt * 1.4);
+  }
+
+  if (hudLevel) hudLevel.textContent = String(state.level);
+  if (hudScore) hudScore.textContent = String(state.score);
+  if (hudTimer) hudTimer.textContent = formatTime(state.timeRemaining);
+  if (hudProgress) {
+    hudProgress.textContent = `${navigation.reachedIds.size}/${NAVIGATION_ROUTE.length}`;
+  }
+  if (hudResource) {
+    hudResource.textContent = `${Math.round(state.resource)}%`;
+  }
+  if (hudResourceRow) {
+    hudResourceRow.classList.toggle("inactive", state.level < 2);
+  }
+}
+
 function update(dt) {
   state.elapsed += dt;
 
@@ -572,6 +615,7 @@ function update(dt) {
   identifyNearestLandmark();
   updateFog(dt);
   updateNavigation();
+  updateHud(dt);
 
   const { width, height } = state;
 
@@ -1252,7 +1296,7 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 08 — Landmark navigation initialized.");
+  console.log("Fog Forest Phase 09 — Game HUD initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
