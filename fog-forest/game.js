@@ -11,6 +11,11 @@ const hudProgress = document.getElementById("hud-progress");
 const hudResource = document.getElementById("hud-resource");
 const hudResourceRow = document.getElementById("hud-resource-row");
 const onboardingHint = document.getElementById("onboarding-hint");
+const victoryOverlay = document.getElementById("victory-overlay");
+const victoryLandmarks = document.getElementById("victory-landmarks");
+const victoryTime = document.getElementById("victory-time");
+const victoryScore = document.getElementById("victory-score");
+const continueBtn = document.getElementById("continue-btn");
 
 const state = {
   width: 960,
@@ -508,9 +513,51 @@ function getCompassDirection(dx, dy) {
   return "West";
 }
 
+function showVictoryScreen() {
+  if (victoryLandmarks) {
+    victoryLandmarks.textContent = `${navigation.reachedIds.size}/${NAVIGATION_ROUTE.length}`;
+  }
+  if (victoryTime) {
+    victoryTime.textContent = formatTime(state.timeRemaining);
+  }
+  if (victoryScore) {
+    victoryScore.textContent = String(state.score);
+  }
+  if (victoryOverlay) {
+    victoryOverlay.classList.remove("hidden");
+  }
+}
+
+function startLevel2() {
+  state.level = 2;
+  state.timeRemaining = 110;
+  state.resource = 100;
+  state.fogDensity = 0.25;
+  state.visibilityLevel = "Clear";
+
+  navigation.currentIndex = 0;
+  navigation.reachedIds.clear();
+  navigation.completed = false;
+  navigation.exitWarning = "";
+  activeLandmarkId = null;
+
+  keys.clear();
+  player.x = Math.max(player.radius + 32, state.width * 0.1);
+  player.y = getPathCenterY(player.x, state.width, state.height);
+  player.facing = "right";
+
+  if (victoryOverlay) victoryOverlay.classList.add("hidden");
+  if (landmarkBadge) landmarkBadge.classList.remove("visible");
+
+  const levelSubtitle = document.querySelector("#hud p");
+  if (levelSubtitle) levelSubtitle.textContent = "Level 2 — Deep Fog";
+
+  console.log("Level 2 started.");
+}
+
 function updateNavigation() {
   if (navigation.completed) {
-    if (navStatus) navStatus.textContent = "Forest Exit Reached! (5/5)";
+    if (navStatus) navStatus.textContent = `Level ${state.level} Complete! (${NAVIGATION_ROUTE.length}/${NAVIGATION_ROUTE.length})`;
     if (navHint) navHint.textContent = "You guided your way safely through the Fog Forest.";
     return;
   }
@@ -540,6 +587,7 @@ function updateNavigation() {
         landmarkBadge.textContent = "Exit Reached — Forest Cleared!";
         landmarkBadge.classList.add("visible");
       }
+      showVictoryScreen();
       return;
     }
   } else if (
@@ -621,9 +669,11 @@ function updateHud(dt) {
 function update(dt) {
   state.elapsed += dt;
 
-  updatePlayer(dt);
-  identifyNearestLandmark();
-  updateFog(dt);
+  if (!navigation.completed) {
+    updatePlayer(dt);
+    identifyNearestLandmark();
+    updateFog(dt);
+  }
   updateNavigation();
   updateHud(dt);
 
@@ -1314,7 +1364,11 @@ function initGame() {
     keys.clear();
   });
 
-  console.log("Fog Forest Phase 09 — Game HUD initialized.");
+  if (continueBtn) {
+    continueBtn.addEventListener("click", startLevel2);
+  }
+
+  console.log("Fog Forest Phase 11 — Level 1 completion system initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 

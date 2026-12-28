@@ -17,6 +17,18 @@
       <p id="nav-hint"></p>
     </div>
     <div id="onboarding-hint" aria-live="polite">Use <strong>W A S D</strong> or <strong>Arrow Keys</strong> to follow the lantern trail</div>
+    <div id="victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+      <div class="overlay-card">
+        <h2 id="victory-title">Level 1 Complete!</h2>
+        <p id="victory-subtitle">You navigated through the Fog Forest.</p>
+        <div class="overlay-stats">
+          <div><span>Landmarks Reached</span><strong id="victory-landmarks">5/5</strong></div>
+          <div><span>Time Remaining</span><strong id="victory-time">00:00</strong></div>
+          <div><span>Final Score</span><strong id="victory-score">0</strong></div>
+        </div>
+        <button id="continue-btn" type="button">Continue to Level 2</button>
+      </div>
+    </div>
     <div id="stats-hud" aria-label="Game stats">
       <div class="stat-item"><span class="stat-label">Level</span><span id="hud-level">1</span></div>
       <div class="stat-item"><span class="stat-label">Score</span><span id="hud-score">0</span></div>
