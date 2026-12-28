@@ -12,10 +12,13 @@ const hudResource = document.getElementById("hud-resource");
 const hudResourceRow = document.getElementById("hud-resource-row");
 const onboardingHint = document.getElementById("onboarding-hint");
 const victoryOverlay = document.getElementById("victory-overlay");
+const victoryLevel = document.getElementById("victory-level");
 const victoryLandmarks = document.getElementById("victory-landmarks");
 const victoryTime = document.getElementById("victory-time");
 const victoryScore = document.getElementById("victory-score");
 const continueBtn = document.getElementById("continue-btn");
+const replayBtn = document.getElementById("replay-btn");
+const menuBtn = document.getElementById("menu-btn");
 
 const MAX_RESOURCE = 100;
 const FLARE_COST = 20;
@@ -721,12 +724,16 @@ function showFailureScreen(title, subtitle) {
   navigation.completed = true;
   keys.clear();
 
+  if (victoryOverlay) victoryOverlay.classList.add("gameover");
   const titleEl = document.getElementById("victory-title");
   const subtitleEl = document.getElementById("victory-subtitle");
   if (titleEl) titleEl.textContent = title;
   if (subtitleEl) subtitleEl.textContent = subtitle;
-  if (continueBtn) continueBtn.textContent = "Try Again";
-
+  if (continueBtn) {
+    continueBtn.textContent = "Try Again";
+    continueBtn.style.display = "none";
+  }
+  if (victoryLevel) victoryLevel.textContent = String(state.level);
   if (victoryLandmarks) {
     victoryLandmarks.textContent = `${navigation.reachedIds.size}/${getActiveRoute().length}`;
   }
@@ -743,13 +750,22 @@ function showFailureScreen(title, subtitle) {
 
 function showVictoryScreen() {
   const route = getActiveRoute();
+  if (victoryOverlay) victoryOverlay.classList.remove("gameover");
   const titleEl = document.getElementById("victory-title");
+  const subtitleEl = document.getElementById("victory-subtitle");
   if (titleEl) {
     titleEl.textContent = state.level === 2 ? "Forest Cleared!" : "Level 1 Complete!";
   }
+  if (subtitleEl) {
+    subtitleEl.textContent = state.level === 2
+      ? "You escaped the Deep Fog Forest!"
+      : "You navigated through the Fog Forest.";
+  }
   if (continueBtn) {
     continueBtn.textContent = state.level === 2 ? "Play Again" : "Continue to Level 2";
+    continueBtn.style.display = "inline-block";
   }
+  if (victoryLevel) victoryLevel.textContent = String(state.level);
   if (victoryLandmarks) {
     victoryLandmarks.textContent = `${navigation.reachedIds.size}/${route.length}`;
   }
@@ -1699,6 +1715,31 @@ function initGame() {
 
   if (continueBtn) {
     continueBtn.addEventListener("click", startLevel2);
+  }
+  if (replayBtn) {
+    replayBtn.addEventListener("click", () => {
+      if (state.level === 2) {
+        state.timeRemaining = 110;
+        state.resource = 60;
+        state.flareTimer = 0;
+        state.fogDensity = 0.28;
+        navigation.currentIndex = 0;
+        navigation.reachedIds.clear();
+        navigation.completed = false;
+        navigation.exitWarning = "";
+        activeLandmarkId = null;
+        buildEnvironment();
+        keys.clear();
+        player.x = Math.max(player.radius + 32, state.width * 0.08);
+        player.y = getPathCenterY(player.x, state.width, state.height);
+        if (victoryOverlay) victoryOverlay.classList.add("hidden");
+      } else {
+        window.location.reload();
+      }
+    });
+  }
+  if (menuBtn) {
+    menuBtn.addEventListener("click", () => window.location.reload());
   }
 
   console.log("Fog Forest Phase 11 — Level 1 completion system initialized.");

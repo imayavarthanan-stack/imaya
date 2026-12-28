@@ -22,11 +22,16 @@
         <h2 id="victory-title">Level 1 Complete!</h2>
         <p id="victory-subtitle">You navigated through the Fog Forest.</p>
         <div class="overlay-stats">
+          <div><span>Level</span><strong id="victory-level">1</strong></div>
           <div><span>Landmarks Reached</span><strong id="victory-landmarks">5/5</strong></div>
           <div><span>Time Remaining</span><strong id="victory-time">00:00</strong></div>
           <div><span>Final Score</span><strong id="victory-score">0</strong></div>
         </div>
-        <button id="continue-btn" type="button">Continue to Level 2</button>
+        <div class="overlay-actions">
+          <button id="continue-btn" type="button">Continue to Level 2</button>
+          <button id="replay-btn" type="button" class="secondary-btn">Replay Level</button>
+          <button id="menu-btn" type="button" class="secondary-btn">Main Menu</button>
+        </div>
       </div>
     </div>
     <div id="stats-hud" aria-label="Game stats">

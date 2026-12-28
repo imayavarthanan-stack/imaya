@@ -178,6 +178,41 @@ body {
   filter: brightness(1.06);
 }
 
+.overlay.gameover {
+  background: radial-gradient(circle at center, rgba(60, 16, 16, 0.72), rgba(8, 10, 12, 0.88));
+}
+
+.overlay.gameover .overlay-card {
+  border-color: rgba(235, 110, 95, 0.45);
+}
+
+.overlay.gameover .overlay-card h2 {
+  color: #f49b8d;
+}
+
+.overlay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.secondary-btn {
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 220, 210, 0.28);
+  background: rgba(20, 34, 36, 0.85);
+  color: #dcebe7;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.secondary-btn:hover {
+  background: rgba(32, 52, 55, 0.95);
+  transform: translateY(-1px);
+}
+
 #continue-btn:active {
   transform: translateY(0);
 }
