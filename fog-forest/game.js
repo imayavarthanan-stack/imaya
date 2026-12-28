@@ -17,6 +17,10 @@ const victoryTime = document.getElementById("victory-time");
 const victoryScore = document.getElementById("victory-score");
 const continueBtn = document.getElementById("continue-btn");
 
+const MAX_RESOURCE = 100;
+const FLARE_COST = 20;
+const FLARE_DURATION = 4.5;
+
 const state = {
   width: 960,
   height: 540,
@@ -28,7 +32,8 @@ const state = {
   level: 1,
   score: 0,
   timeRemaining: 120,
-  resource: 100,
+  resource: 60,
+  flareTimer: 0,
   hasMoved: false
 };
 
@@ -634,7 +639,7 @@ function activateNearbySwitch() {
   state.fogDensity = Math.max(0.06, state.fogDensity - 0.2);
   state.score += 50;
   if (state.level >= 2) {
-    state.resource = Math.min(100, state.resource + 15);
+    state.resource = Math.min(MAX_RESOURCE, state.resource + 15);
   }
 
   if (landmarkBadge) {
@@ -644,13 +649,43 @@ function activateNearbySwitch() {
   console.log(`Switch activated: ${sw.name}`);
 }
 
+function triggerLanternFlare() {
+  if (navigation.completed || state.level < 2) return;
+
+  if (state.resource < FLARE_COST) {
+    if (landmarkBadge) {
+      landmarkBadge.textContent = "Not enough lantern fuel!";
+      landmarkBadge.classList.add("visible");
+    }
+    return;
+  }
+
+  state.resource = Math.max(0, state.resource - FLARE_COST);
+  state.flareTimer = FLARE_DURATION;
+  state.fogDensity = Math.max(0.05, state.fogDensity - 0.35);
+
+  if (landmarkBadge) {
+    landmarkBadge.textContent = `Lantern Flare active! (${Math.round(state.resource)}/${MAX_RESOURCE} fuel left)`;
+    landmarkBadge.classList.add("visible");
+  }
+  console.log(`Lantern Flare used. Fuel remaining: ${state.resource}/${MAX_RESOURCE}`);
+}
+
 function updateFog(dt) {
+  if (state.flareTimer > 0) {
+    state.flareTimer = Math.max(0, state.flareTimer - dt);
+  }
+
   // Level 1 uses a gentler, slower fog cycle; Level 2 is faster and denser.
   const period = state.level === 2 ? 26 : 36;
   const cycle = Math.sin(state.elapsed * ((Math.PI * 2) / period) - Math.PI / 2);
   const maxFog = Math.max(0.28, (state.level === 2 ? 0.86 : 0.66) - fogReliefBonus);
   const minFog = Math.max(0.05, (state.level === 2 ? 0.24 : 0.08) - fogReliefBonus * 0.5);
-  const targetDensity = minFog + ((cycle + 1) * 0.5) * (maxFog - minFog);
+  const flareReduction = state.flareTimer > 0 ? 0.42 : 0;
+  const targetDensity = Math.max(
+    0.05,
+    minFog + ((cycle + 1) * 0.5) * (maxFog - minFog) - flareReduction
+  );
   state.fogDensity += (targetDensity - state.fogDensity) * Math.min(1, dt * 3);
 
   let level = "Clear";
@@ -713,7 +748,8 @@ function startLevel2() {
 
   state.level = 2;
   state.timeRemaining = 110;
-  state.resource = 100;
+  state.resource = 60;
+  state.flareTimer = 0;
   state.fogDensity = 0.28;
   state.visibilityLevel = "Clear";
 
@@ -845,7 +881,7 @@ function updateHud(dt) {
     hudProgress.textContent = `${navigation.reachedIds.size}/${getActiveRoute().length}`;
   }
   if (hudResource) {
-    hudResource.textContent = `${Math.round(state.resource)}%`;
+    hudResource.textContent = `${Math.round(state.resource)}/${MAX_RESOURCE}`;
   }
   if (hudResourceRow) {
     hudResourceRow.classList.toggle("inactive", state.level < 2);
@@ -1475,9 +1511,10 @@ function drawLandmarks() {
 function drawFogOverlay() {
   const { width, height, fogDensity } = state;
 
-  // Inner clear sight radius shrinks as fog thickens
-  const clearRadius = Math.max(75, 290 - fogDensity * 195);
-  const outerRadius = Math.max(clearRadius + 110, 560 - fogDensity * 260);
+  // Inner clear sight radius shrinks as fog thickens and expands during a Lantern Flare
+  const flareBoost = state.flareTimer > 0 ? 185 : 0;
+  const clearRadius = Math.max(75, 290 - fogDensity * 195 + flareBoost);
+  const outerRadius = Math.max(clearRadius + 110, 560 - fogDensity * 260 + flareBoost);
 
   const fogOverlay = ctx.createRadialGradient(
     player.x,
@@ -1600,6 +1637,10 @@ function initGame() {
     }
     if (event.code === "KeyE" && !event.repeat) {
       activateNearbySwitch();
+    }
+    if ((event.code === "KeyF" || event.code === "Space") && !event.repeat) {
+      event.preventDefault();
+      triggerLanternFlare();
     }
     keys.add(event.code);
   });
