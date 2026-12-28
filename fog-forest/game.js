@@ -19,6 +19,7 @@ const victoryScore = document.getElementById("victory-score");
 const continueBtn = document.getElementById("continue-btn");
 const replayBtn = document.getElementById("replay-btn");
 const menuBtn = document.getElementById("menu-btn");
+const restartHudBtn = document.getElementById("restart-hud-btn");
 
 const MAX_RESOURCE = 100;
 const FLARE_COST = 20;
@@ -780,39 +781,60 @@ function showVictoryScreen() {
   }
 }
 
-function startLevel2() {
-  if (state.level === 2) {
-    window.location.reload();
-    return;
-  }
-
-  state.level = 2;
-  state.timeRemaining = 110;
+function resetLevel(targetLevel, resetScore = false) {
+  state.level = targetLevel;
+  state.timeRemaining = targetLevel === 2 ? 110 : 120;
   state.resource = 60;
   state.flareTimer = 0;
-  state.fogDensity = 0.28;
+  state.fogDensity = targetLevel === 2 ? 0.28 : 0.12;
   state.visibilityLevel = "Clear";
+  if (resetScore) {
+    state.score = 0;
+  }
 
   navigation.currentIndex = 0;
   navigation.reachedIds.clear();
   navigation.completed = false;
   navigation.exitWarning = "";
   activeLandmarkId = null;
+  nearbySwitchId = null;
+  fogReliefBonus = 0;
 
   buildEnvironment();
 
   keys.clear();
-  player.x = Math.max(player.radius + 32, state.width * 0.08);
+  player.x = Math.max(player.radius + 32, state.width * (targetLevel === 2 ? 0.08 : 0.1));
   player.y = getPathCenterY(player.x, state.width, state.height);
   player.facing = "right";
+  player.moving = false;
 
-  if (victoryOverlay) victoryOverlay.classList.add("hidden");
+  if (victoryOverlay) {
+    victoryOverlay.classList.add("hidden");
+    victoryOverlay.classList.remove("gameover");
+  }
   if (landmarkBadge) landmarkBadge.classList.remove("visible");
 
   const levelSubtitle = document.querySelector("#hud p");
-  if (levelSubtitle) levelSubtitle.textContent = "Level 2 — Deep Fog";
+  if (levelSubtitle) {
+    levelSubtitle.textContent = targetLevel === 2
+      ? "Level 2 — Deep Fog"
+      : "Level 1 — Guided Trail";
+  }
 
-  console.log("Level 2 map and deep fog initialized.");
+  if (targetLevel === 1 && onboardingHint && resetScore) {
+    state.hasMoved = false;
+    onboardingHint.classList.remove("hidden");
+  }
+
+  console.log(`Level ${targetLevel} reset without page reload.`);
+}
+
+function startLevel2() {
+  if (state.level === 2) {
+    resetLevel(1, true);
+    return;
+  }
+  resetLevel(2, false);
 }
 
 function updateNavigation() {
@@ -1717,29 +1739,13 @@ function initGame() {
     continueBtn.addEventListener("click", startLevel2);
   }
   if (replayBtn) {
-    replayBtn.addEventListener("click", () => {
-      if (state.level === 2) {
-        state.timeRemaining = 110;
-        state.resource = 60;
-        state.flareTimer = 0;
-        state.fogDensity = 0.28;
-        navigation.currentIndex = 0;
-        navigation.reachedIds.clear();
-        navigation.completed = false;
-        navigation.exitWarning = "";
-        activeLandmarkId = null;
-        buildEnvironment();
-        keys.clear();
-        player.x = Math.max(player.radius + 32, state.width * 0.08);
-        player.y = getPathCenterY(player.x, state.width, state.height);
-        if (victoryOverlay) victoryOverlay.classList.add("hidden");
-      } else {
-        window.location.reload();
-      }
-    });
+    replayBtn.addEventListener("click", () => resetLevel(state.level, true));
   }
   if (menuBtn) {
-    menuBtn.addEventListener("click", () => window.location.reload());
+    menuBtn.addEventListener("click", () => resetLevel(1, true));
+  }
+  if (restartHudBtn) {
+    restartHudBtn.addEventListener("click", () => resetLevel(state.level, true));
   }
 
   console.log("Fog Forest Phase 11 — Level 1 completion system initialized.");

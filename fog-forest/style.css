@@ -82,6 +82,24 @@ body {
   opacity: 0.6;
 }
 
+.hud-btn {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(190, 220, 210, 0.25);
+  background: rgba(24, 38, 40, 0.85);
+  color: #dcebe7;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.15s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(38, 60, 63, 0.95);
+}
+
 #onboarding-hint {
   position: fixed;
   bottom: 68px;
