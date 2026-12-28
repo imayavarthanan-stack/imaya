@@ -650,7 +650,6 @@ function activateNearbySwitch() {
     landmarkBadge.textContent = `${sw.name} activated! Fog thinned (+50 pts)`;
     landmarkBadge.classList.add("visible");
   }
-  console.log(`Switch activated: ${sw.name}`);
 }
 
 function triggerLanternFlare() {
@@ -672,7 +671,6 @@ function triggerLanternFlare() {
     landmarkBadge.textContent = `Lantern Flare active! (${Math.round(state.resource)}/${MAX_RESOURCE} fuel left)`;
     landmarkBadge.classList.add("visible");
   }
-  console.log(`Lantern Flare used. Fuel remaining: ${state.resource}/${MAX_RESOURCE}`);
 }
 
 function updateFog(dt) {
@@ -825,8 +823,6 @@ function resetLevel(targetLevel, resetScore = false) {
     state.hasMoved = false;
     onboardingHint.classList.remove("hidden");
   }
-
-  console.log(`Level ${targetLevel} reset without page reload.`);
 }
 
 function startLevel2() {
@@ -1748,7 +1744,6 @@ function initGame() {
     restartHudBtn.addEventListener("click", () => resetLevel(state.level, true));
   }
 
-  console.log("Fog Forest Phase 11 — Level 1 completion system initialized.");
   state.animationId = window.requestAnimationFrame(gameLoop);
 }
 
